@@ -144,7 +144,16 @@ func (c *CYLoggerControl) Init(szLogPath string, bShowConsole, bWriteRemote, bWr
 	// c.SetLogLevel also locks c.mu, so it is called here (outside the loop),
 	// never inside a c.mu-held section.
 	c.SetLogLevel(cfg.GetLogLevelFilter())
+	// Net output is gated by its own LogLevelNet bit, decoupled from the
+	// per-level filter. Apply the bOutputNet switch so the Net file (and the
+	// Net lines in Main) only receive messages when output is enabled.
 	filter := c.GetLogLevel()
+	if cfg.IsOutputNet() {
+		filter |= Core.ELogLevelFilter(Core.LogLevelNet)
+	} else {
+		filter &^= Core.ELogLevelFilter(Core.LogLevelNet)
+	}
+	c.SetLogLevel(filter)
 	// Mount one file appender per log type whose level bit is enabled by the
 	// active filter. Because typeEnabledByFilter maps each type to its level bit,
 	// LOG_LEVEL_FILTER alone decides which files exist — e.g. a filter of
@@ -191,6 +200,15 @@ func (c *CYLoggerControl) Init(szLogPath string, bShowConsole, bWriteRemote, bWr
 	}
 	if bWriteRemote && !c.hasAppender(Core.LogTypeRemote) {
 		c.AddAppender(Core.LogTypeRemote, "", szRemoteAddr, eFileMode)
+	}
+	// Net.log is an independent sink controlled by its own switch
+	// (LOG_MOUNT_NET / WithMountNet), NOT by the per-level LOG_LEVEL_FILTER.
+	// Whether any message actually reaches it is still decided per-write by
+	// passesFilter (the LogLevelNet bit, toggled by LOG_OUTPUT_NET). Gating the
+	// mount by the filter would be wrong: the default LogFilterAll does not
+	// include the LogLevelNet bit, so a switch-on Net would never create its file.
+	if cfg.IsMountNet() && !c.hasAppender(Core.LogTypeNet) {
+		c.AddAppender(Core.LogTypeNet, "", "", eFileMode)
 	}
 
 	// Apply the restriction configuration and start the cleanup schedule. These
@@ -425,6 +443,8 @@ func (c *CYLoggerControl) levelForType(eMsgType Core.ELogType) Core.ELogLevel {
 		return Core.LogLevelRemote
 	case Core.LogTypeSys:
 		return Core.LogLevelSys
+	case Core.LogTypeNet:
+		return Core.LogLevelNet
 	default:
 		return Core.LogLevelConsole
 	}

@@ -51,6 +51,14 @@ type CYLoggerConfig struct {
 	eLayoutType     ELogLayoutType
 	eLogLevelFilter ELogLevelFilter
 	bMountMain      bool // 是否挂载 Main 聚合文件（默认 true，向后兼容旧行为）
+	// bMountNet controls whether the dedicated Net.log file appender is created.
+	// Independent of bOutputNet: the file may exist but stay empty when output
+	// is disabled.
+	bMountNet bool
+	// bOutputNet controls whether Net-level messages are actually written (to
+	// the Net file and, when Main is mounted, to Main.log). Gated by the
+	// independent LogLevelNet bit, decoupled from the per-level filter.
+	bOutputNet bool
 	// bWithThreadId controls whether each log line records the goroutine ID
 	// (the T: field). Obtaining the goroutine ID requires runtime.Stack, whose
 	// internal runtime lock serialises ALL logging goroutines under high
@@ -110,6 +118,8 @@ func GetCYLoggerConfigInstance() *CYLoggerConfig {
 			eLogLevelFilter: DefaultLogLevelFilter,
 			bMountMain:      LOG_MOUNT_MAIN,
 			bWithThreadId:   LOG_WITH_THREAD_ID,
+			bMountNet:       LOG_MOUNT_NET,
+			bOutputNet:      LOG_OUTPUT_NET,
 			nCallerSkip:     0,
 
 			szRemoteAddr:          "127.0.0.1:7000",
@@ -272,6 +282,38 @@ func (c *CYLoggerConfig) IsMountMain() bool {
 	c.mu.RLock()
 	defer c.mu.RUnlock()
 	return c.bMountMain
+}
+
+// SetMountNet enables or disables the dedicated Net.log file appender. When
+// enabled, Init creates a Net.log file. Whether anything is actually written
+// to it is controlled separately by SetOutputNet (and the LogLevelNet bit).
+func (c *CYLoggerConfig) SetMountNet(b bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.bMountNet = b
+}
+
+// IsMountNet returns whether the Net.log file appender is mounted.
+func (c *CYLoggerConfig) IsMountNet() bool {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	return c.bMountNet
+}
+
+// SetOutputNet enables or disables Net-level output. When disabled, the
+// LogLevelNet bit is cleared from the filter so no Net message is written
+// (to Net.log or to Main), regardless of whether the Net file is mounted.
+func (c *CYLoggerConfig) SetOutputNet(b bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.bOutputNet = b
+}
+
+// IsOutputNet returns whether Net-level output is enabled.
+func (c *CYLoggerConfig) IsOutputNet() bool {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	return c.bOutputNet
 }
 
 // SetWithThreadId enables/disables recording the goroutine ID (T: field) on

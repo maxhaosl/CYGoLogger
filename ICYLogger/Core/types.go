@@ -47,7 +47,13 @@ const (
 	LogTypeRemote  ELogType = 8
 	LogTypeSys     ELogType = 9
 	LogTypeConsole ELogType = 10
-	LogTypeMax     ELogType = 11
+	// LogTypeNet is a dedicated network/request log type. It produces its own
+	// Net.log file (when mounted via WithMountNet) and, like every non-Main
+	// type, is also aggregated into Main.log when Main is mounted. Output to
+	// the Net file and to Main is gated by the independent LogLevelNet bit
+	// (controlled by WithOutputNet), decoupled from the per-level filter.
+	LogTypeNet ELogType = 11
+	LogTypeMax ELogType = 12
 )
 
 // ELogLevel represents the output destination level (bitmask).
@@ -63,6 +69,7 @@ const (
 	LogLevelFatal   ELogLevel = 64
 	LogLevelRemote  ELogLevel = 128
 	LogLevelSys     ELogLevel = 256
+	LogLevelNet     ELogLevel = 512
 )
 
 // ELogLevelFilter controls which log levels are written (bitmask).
@@ -73,6 +80,9 @@ const (
 	LogFilterWarnsAndErrors                 = ELogLevelFilter(LogLevelInfo | LogLevelWarn | LogLevelError | LogLevelFatal)
 	LogFilterErrors                         = ELogLevelFilter(LogLevelError | LogLevelFatal)
 	LogFilterNone           ELogLevelFilter = 0
+	// LogFilterNet includes only the dedicated Net bit, used when a caller wants
+	// Net output independent of the standard level filter.
+	LogFilterNet            ELogLevelFilter = ELogLevelFilter(LogLevelNet)
 )
 
 // ELogFileMode controls how log files are named.

@@ -905,6 +905,8 @@ func (pc *CYPathConvert) logPrefix(eLogType int) string {
 		return "Remote"
 	case 9:
 		return "Sys"
+	case 11:
+		return "Net"
 	default:
 		return "Log"
 	}

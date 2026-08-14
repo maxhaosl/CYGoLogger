@@ -42,6 +42,7 @@ type CYStatistics struct {
 	main    perTypeStats
 	remote  perTypeStats
 	sys     perTypeStats
+	net     perTypeStats
 
 	// Per-type public queue lengths (matching C++ per-subtype queues for Console/Main/Remote)
 	nConsolePublicDQueue atomic.Uint32
@@ -116,6 +117,7 @@ func GetCYStatisticsInstance() *CYStatistics {
 			main:    perTypeStats{fps: newFpsCounter()},
 			remote:    perTypeStats{fps: newFpsCounter()},
 			sys:       perTypeStats{fps: newFpsCounter()},
+			net:       perTypeStats{fps: newFpsCounter()},
 		}
 		g_CYStatisticsInstance.startTime.Store(time.Now().UnixNano())
 	})
@@ -177,6 +179,10 @@ func (s *CYStatistics) IncrementLine(eMsgType Core.ELogType, nBytes uint64) {
 		s.sys.nLine.Add(1)
 		s.sys.nByte.Add(nBytes)
 		s.sys.fps.Increment()
+	case Core.LogTypeNet:
+		s.net.nLine.Add(1)
+		s.net.nByte.Add(nBytes)
+		s.net.fps.Increment()
 	}
 }
 
@@ -213,6 +219,9 @@ func (s *CYStatistics) IncrementLinesByType(eMsgType Core.ELogType, nLines, nByt
 	case Core.LogTypeSys:
 		s.sys.nLine.Add(nLines)
 		s.sys.nByte.Add(nBytes)
+	case Core.LogTypeNet:
+		s.net.nLine.Add(nLines)
+		s.net.nByte.Add(nBytes)
 	}
 }
 

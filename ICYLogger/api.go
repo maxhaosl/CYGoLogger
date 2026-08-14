@@ -285,6 +285,23 @@ func SysCh(channel, format string, args ...any) {
 	Logger.GetInstance().WriteLogFmtCh(int(Core.LogLevelSys), Core.LogTypeSys, -1, channel, file, funcName, line, format, args...)
 }
 
+// NetCh writes a network/request log to the given channel. Like Sys, Net has
+// its own output bit (LogLevelNet) toggled by WithOutputNet, and its own file
+// (Net.log) mounted by WithMountNet. When Main is mounted, Net lines are also
+// aggregated into Main.log automatically.
+func NetCh(channel, format string, args ...any) {
+	if !Logger.LevelEnabled(Core.LogLevelNet) {
+		return
+	}
+	file, funcName, line := apiCallerInfo(1)
+	Logger.GetInstance().WriteLogFmtCh(int(Core.LogLevelNet), Core.LogTypeNet, -1, channel, file, funcName, line, format, args...)
+}
+
+// Net writes a network/request log to the default (empty) channel.
+func Net(format string, args ...any) {
+	NetCh("", format, args...)
+}
+
 // =============================================================================
 // Explicit-caller logging functions
 //
@@ -414,6 +431,22 @@ func WithLogLevel(f Core.ELogLevelFilter) Option {
 // project's Debug = Trace/Info/Warn/Error, Release = Error only).
 func WithMountMain(b bool) Option {
 	return func(c *Core.CYLoggerConfig) { c.SetMountMain(b) }
+}
+
+// WithMountNet enables or disables the dedicated Net.log file appender (default:
+// true). When false, Init mounts only the standard per-level files and no
+// Net.log is produced. Output to Net.log (and to Main when mounted) is still
+// governed by WithOutputNet / the LogLevelNet bit.
+func WithMountNet(b bool) Option {
+	return func(c *Core.CYLoggerConfig) { c.SetMountNet(b) }
+}
+
+// WithOutputNet enables or disables Net-level output (default: true). When
+// false, the LogLevelNet bit is cleared from the filter so no Net message is
+// written anywhere (Net.log stays empty and no Net line appears in Main), even
+// if the Net file is mounted.
+func WithOutputNet(b bool) Option {
+	return func(c *Core.CYLoggerConfig) { c.SetOutputNet(b) }
 }
 
 // WithCallerSkip sets how many extra stack frames to skip when capturing the

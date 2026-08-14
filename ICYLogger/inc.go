@@ -88,6 +88,7 @@ const (
 	LogTypeRemote  = Core.LogTypeRemote
 	LogTypeSys     = Core.LogTypeSys
 	LogTypeConsole = Core.LogTypeConsole
+	LogTypeNet     = Core.LogTypeNet
 	LogTypeMax     = Core.LogTypeMax
 
 	LogLevelConsole = Core.LogLevelConsole
@@ -99,6 +100,7 @@ const (
 	LogLevelFatal   = Core.LogLevelFatal
 	LogLevelRemote  = Core.LogLevelRemote
 	LogLevelSys     = Core.LogLevelSys
+	LogLevelNet     = Core.LogLevelNet
 
 	LogFileModeAppend = Core.LogFileModeAppend
 	LogFileModeTime   = Core.LogFileModeTime

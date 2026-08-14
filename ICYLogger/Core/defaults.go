@@ -84,6 +84,16 @@ const (
 	// latency/throughput-sensitive services get the fast path out of the box.
 	// Opt in with WithThreadId(true) when the T: field is actually needed.
 	LOG_WITH_THREAD_ID = false
+
+	// LOG_MOUNT_NET mirrors whether the dedicated Net.log file appender is
+	// mounted. When true, a Net.log file is created (in addition to Main when
+	// Main is mounted). Independent of LOG_OUTPUT_NET: the file may exist but
+	// stay empty if output is disabled.
+	LOG_MOUNT_NET = true
+	// LOG_OUTPUT_NET mirrors whether Net-level messages are actually written
+	// (to the Net file and, when mounted, to Main). Gated by the independent
+	// LogLevelNet bit, decoupled from the per-level LOG_LEVEL_FILTER.
+	LOG_OUTPUT_NET = true
 )
 
 // DefaultConfig returns a freshly allocated *CYLoggerConfig initialised with the
