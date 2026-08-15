@@ -267,9 +267,12 @@ func (c *CYLoggerClearLogFile) DoClear() {
 		// 1) Expired files (oldest modification time).
 		for i := range g.paths {
 			if info, err := os.Stat(g.paths[i]); err == nil && info.ModTime().Before(expired) {
-				os.Remove(g.paths[i])
-				g.total -= g.sizes[i]
-				g.sizes[i] = 0
+				// tryLockAndDelete skips files still held open by another
+				// process (live writer), preventing deletion of active logs.
+				if tryLockAndDelete(g.paths[i]) {
+					g.total -= g.sizes[i]
+					g.sizes[i] = 0
+				}
 			}
 		}
 		// 2) Per-type file count limit, gated by nCheckFileCountTime
@@ -280,8 +283,9 @@ func (c *CYLoggerClearLogFile) DoClear() {
 			toDelete := len(g.paths) - nFileCountPerType
 			for i := 0; i < toDelete; i++ {
 				if info, err := os.Stat(g.paths[i]); err == nil {
-					os.Remove(g.paths[i])
-					g.total -= info.Size()
+					if tryLockAndDelete(g.paths[i]) {
+						g.total -= info.Size()
+					}
 				}
 			}
 			c.mu.Lock()
@@ -300,8 +304,9 @@ func (c *CYLoggerClearLogFile) DoClear() {
 				sortByModTime(g.paths)
 				for i := 0; i < len(g.paths) && g.total > int64(nCheckFileTypeSize); i++ {
 					if info, err := os.Stat(g.paths[i]); err == nil {
-						os.Remove(g.paths[i])
-						g.total -= info.Size()
+						if tryLockAndDelete(g.paths[i]) {
+							g.total -= info.Size()
+						}
 					}
 				}
 			}
@@ -311,8 +316,9 @@ func (c *CYLoggerClearLogFile) DoClear() {
 			sortByModTime(allPaths)
 			for i := 0; i < len(allPaths) && allTotal > int64(nCheckAllFileSize); i++ {
 				if info, err := os.Stat(allPaths[i]); err == nil {
-					os.Remove(allPaths[i])
-					allTotal -= info.Size()
+					if tryLockAndDelete(allPaths[i]) {
+						allTotal -= info.Size()
+					}
 				}
 			}
 		}

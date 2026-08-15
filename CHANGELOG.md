@@ -5,6 +5,29 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.3.24] - 2026-08-15
+
+### Bug Fix (cross-process log deletion)
+
+- **Don't delete log files still held open by another process.** A second
+  instance (or a second IDE run) sharing the same log directory would start its
+  cleanup task, enumerate the first instance's live log files as ordinary old
+  files, and delete them — even though the first process was still writing to
+  them. The writer then kept appending to a now-unlinked inode, so its logs
+  vanished from the directory and became invisible. Root cause:
+  `collectInUseFiles` only knew about the *current* process's open appenders.
+- **Fix.** The live writer now takes an exclusive advisory `flock(2)` on each
+  open log file descriptor (released automatically on close, via
+  `acquireFlock` in the `Appender` package). The cleanup task
+  (`DoClear` in `Schedule`) now calls `tryLockAndDelete` before removing any
+  expired / over-count / over-size file: it attempts a non-blocking exclusive
+  lock and skips the file when another process holds it. This layers a
+  cross-process guard on top of the existing in-process `collectInUseFiles`
+  protection. Implemented with OS build tags (`!windows` uses `syscall.Flock`;
+  `windows` falls back to a plain remove, matching prior behaviour).
+- **Verification.** `go build ./...` / `go vet ./ICYLogger/...` clean;
+  `go test ./ICYLogger/...` all PASS.
+
 ## [0.3.18] - 2026-07-29
 
 ### Performance (critical bottleneck fix)
