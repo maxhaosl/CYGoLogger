@@ -43,16 +43,22 @@ import (
 	Core "github.com/maxhaosl/cygologger/ICYLogger/Core"
 )
 
-// writeFile creates a file with the given content (and optional mtime).
+// writeFile creates a file with the given content (and optional mtime). When
+// modTime is the zero value the mtime is back-dated by an hour so the file is
+// outside the cleanup grace window and eligible for deletion (safeToDelete in
+// CYLoggerSchedule.go refuses to remove files modified within liveGracePeriod
+// to protect live writers). Tests that need a file to survive cleanup pass an
+// explicit recent mtime (e.g. time.Now()).
 func writeFile(t *testing.T, path string, content []byte, modTime time.Time) {
 	t.Helper()
 	if err := os.WriteFile(path, content, 0644); err != nil {
 		t.Fatal(err)
 	}
-	if !modTime.IsZero() {
-		if err := os.Chtimes(path, modTime, modTime); err != nil {
-			t.Fatal(err)
-		}
+	if modTime.IsZero() {
+		modTime = time.Now().Add(-time.Hour)
+	}
+	if err := os.Chtimes(path, modTime, modTime); err != nil {
+		t.Fatal(err)
 	}
 }
 
@@ -95,7 +101,7 @@ func TestCleanupExpiredFiles(t *testing.T) {
 // to the limit, deleting the oldest when exceeded.
 func TestCleanupCountPerType(t *testing.T) {
 	dir := t.TempDir()
-	base := time.Now()
+	base := time.Now().Add(-time.Hour)
 	for i := 0; i < 25; i++ { // real C++ default is 20
 		p := filepath.Join(dir, "Info_"+pad2(i)+".log")
 		writeFile(t, p, []byte("x"), base.Add(time.Duration(i)*time.Minute))
@@ -117,7 +123,7 @@ func TestCleanupCountPerType(t *testing.T) {
 // capped (scaled-down threshold here for speed; the real constant is asserted).
 func TestCleanupPerTypeSize(t *testing.T) {
 	dir := t.TempDir()
-	base := time.Now()
+	base := time.Now().Add(-time.Hour)
 	for i := 0; i < 6; i++ { // 6 * 1000 bytes = 6000 > threshold 5000
 		p := filepath.Join(dir, "Info_"+pad2(i)+".log")
 		writeFile(t, p, bytes.Repeat([]byte("x"), 1000), base.Add(time.Duration(i)*time.Minute))
@@ -149,7 +155,7 @@ func TestCleanupPerTypeSize(t *testing.T) {
 // TestCleanupAllSize verifies LOG_CHECK_FILE_ALL_SIZE: global total size is capped.
 func TestCleanupAllSize(t *testing.T) {
 	dir := t.TempDir()
-	base := time.Now()
+	base := time.Now().Add(-time.Hour)
 	for i := 0; i < 3; i++ {
 		writeFile(t, filepath.Join(dir, "Info_"+pad2(i)+".log"), bytes.Repeat([]byte("x"), 1000), base.Add(time.Duration(i)*time.Minute))
 		writeFile(t, filepath.Join(dir, "Debug_"+pad2(i)+".log"), bytes.Repeat([]byte("x"), 1000), base.Add(time.Duration(i+10)*time.Minute))
@@ -238,7 +244,7 @@ func TestCleanupMasterSwitchDisabled(t *testing.T) {
 // intervals and only run unconditionally on the very first pass.
 func TestCleanupIntervalGating(t *testing.T) {
 	dir := t.TempDir()
-	base := time.Now()
+	base := time.Now().Add(-time.Hour)
 	for i := 0; i < 4; i++ { // 4 * 50 bytes: count 4 > 2, total 200 > 100
 		p := filepath.Join(dir, "Info_"+pad2(i)+".log")
 		writeFile(t, p, bytes.Repeat([]byte("x"), 50), base.Add(time.Duration(i)*time.Minute))
@@ -286,7 +292,7 @@ func TestCleanupIgnoresSubdirectories(t *testing.T) {
 	dir := t.TempDir()
 
 	// Files directly in the log dir: 7 Error files (limit is 5).
-	base := time.Now()
+	base := time.Now().Add(-time.Hour)
 	for i := 0; i < 7; i++ {
 		p := filepath.Join(dir, "Error_"+pad2(i)+".log")
 		writeFile(t, p, []byte("parent"), base.Add(time.Duration(i)*time.Minute))

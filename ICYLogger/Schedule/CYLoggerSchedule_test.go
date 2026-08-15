@@ -49,14 +49,10 @@ func TestClearLogFileRotation(t *testing.T) {
 	// Create 25 files of type "Info" (default limit is 20) plus one "Main".
 	for i := 0; i < 25; i++ {
 		p := filepath.Join(dir, "Info_"+time.Now().Add(time.Duration(i)*time.Millisecond).Format("150405.000")+".log")
-		if err := os.WriteFile(p, []byte("x"), 0644); err != nil {
-			t.Fatal(err)
-		}
+		writeFile(t, p, []byte("x"), time.Time{})
 	}
 	mainPath := filepath.Join(dir, "Main_120000.log")
-	if err := os.WriteFile(mainPath, []byte("x"), 0644); err != nil {
-		t.Fatal(err)
-	}
+	writeFile(t, mainPath, []byte("x"), time.Time{})
 
 	cl := NewCYLoggerClearLogFile(dir, 24)
 	cl.SetRestriction(20, 1024*1024*500, 1024*1024*1024)
@@ -79,9 +75,7 @@ func TestClearLogFileGlobalSize(t *testing.T) {
 	// 5 files of 100 bytes each => 500 bytes total; global limit 200 => keep oldest 2.
 	for i := 0; i < 5; i++ {
 		p := filepath.Join(dir, "Info_"+time.Now().Add(time.Duration(i)*time.Millisecond).Format("150405.000")+".log")
-		if err := os.WriteFile(p, []byte("xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"), 0644); err != nil {
-			t.Fatal(err)
-		}
+		writeFile(t, p, []byte("xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"), time.Time{})
 	}
 	cl := NewCYLoggerClearLogFile(dir, 24)
 	cl.SetRestriction(100, 1024*1024*500, 200)

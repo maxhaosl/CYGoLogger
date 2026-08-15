@@ -693,13 +693,6 @@ func (a *CYLoggerFileAppender) openFile() error {
 	if err != nil {
 		return err
 	}
-	// Take an advisory exclusive lock on the live log file so a concurrent
-	// cleanup process can detect this writer and skip deleting a file that is
-	// still being written. Released automatically when f is closed.
-	if err := acquireFlock(f); err != nil {
-		f.Close()
-		return err
-	}
 	a.file = f
 	a.bufw = bufio.NewWriterSize(f, 64*1024)
 	// Seed the in-memory size counter once per open; subsequent writes update

@@ -5,7 +5,36 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.3.25] - 2026-08-15
+
+### Bug Fix (cross-process log deletion — revert v0.3.24)
+
+- **v0.3.24 was incorrect.** It relied on `flock(2)` to let the cleanup task
+  skip log files held open by another process. On macOS/FreeBSD `flock` is
+  associated with the **process**, not the file descriptor, so a cleanup
+  goroutine *in the same process* as the live writer could successfully take a
+  non-blocking exclusive lock (`LOCK_EX|LOCK_NB`) on a file the process was
+  actively appending to — and then deleted its own live log file. The symptom
+  was exactly the one v0.3.24 set out to fix: the current process's `Info` /
+  `Net` / `Trace` files disappeared from the directory while requests were
+  still being served.
+- **Fix.** Remove the flock-based guard entirely (`acquireFlock` in `Appender`;
+  `tryLockAndDelete` + the `flock_*.go` build-tagged files in `Schedule`). The
+  cleanup task now deletes a file only when it passes `safeToDelete`, which
+  refuses to remove any file modified within the last `liveGracePeriod`
+  (10s). A file still being appended by *this* or *another* process has a very
+  recent mtime and is therefore skipped — so an active log file is never
+  deleted, while genuinely expired / over-count / over-size files are still
+  cleaned normally. The existing in-process `collectInUseFiles` guard is kept
+  as the first line of defence (it already skips files open in this process).
+- **Verification.** `go build ./...` / `go vet ./ICYLogger/...` clean;
+  `go test ./ICYLogger/...` all PASS.
+
 ## [0.3.24] - 2026-08-15
+
+> ⚠️ Superseded by 0.3.25. The `flock(2)`-based cross-process guard was
+> incorrect on macOS (per-process rather than per-fd semantics) and could
+> delete the live writer's own log file. Do not rely on this release.
 
 ### Bug Fix (cross-process log deletion)
 

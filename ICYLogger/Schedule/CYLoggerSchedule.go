@@ -267,9 +267,10 @@ func (c *CYLoggerClearLogFile) DoClear() {
 		// 1) Expired files (oldest modification time).
 		for i := range g.paths {
 			if info, err := os.Stat(g.paths[i]); err == nil && info.ModTime().Before(expired) {
-				// tryLockAndDelete skips files still held open by another
-				// process (live writer), preventing deletion of active logs.
-				if tryLockAndDelete(g.paths[i]) {
+				// safeToDelete guards against removing a file still being
+				// written (cross-process live writer), so a file written very
+				// recently is skipped even if it is past the expiry age.
+				if safeToDelete(g.paths[i]) {
 					g.total -= g.sizes[i]
 					g.sizes[i] = 0
 				}
@@ -283,7 +284,7 @@ func (c *CYLoggerClearLogFile) DoClear() {
 			toDelete := len(g.paths) - nFileCountPerType
 			for i := 0; i < toDelete; i++ {
 				if info, err := os.Stat(g.paths[i]); err == nil {
-					if tryLockAndDelete(g.paths[i]) {
+					if safeToDelete(g.paths[i]) {
 						g.total -= info.Size()
 					}
 				}
@@ -304,7 +305,7 @@ func (c *CYLoggerClearLogFile) DoClear() {
 				sortByModTime(g.paths)
 				for i := 0; i < len(g.paths) && g.total > int64(nCheckFileTypeSize); i++ {
 					if info, err := os.Stat(g.paths[i]); err == nil {
-						if tryLockAndDelete(g.paths[i]) {
+						if safeToDelete(g.paths[i]) {
 							g.total -= info.Size()
 						}
 					}
@@ -316,7 +317,7 @@ func (c *CYLoggerClearLogFile) DoClear() {
 			sortByModTime(allPaths)
 			for i := 0; i < len(allPaths) && allTotal > int64(nCheckAllFileSize); i++ {
 				if info, err := os.Stat(allPaths[i]); err == nil {
-					if tryLockAndDelete(allPaths[i]) {
+					if safeToDelete(allPaths[i]) {
 						allTotal -= info.Size()
 					}
 				}
@@ -440,6 +441,33 @@ func typeKey(path string) string {
 		return key
 	}
 	return base
+}
+
+// safeToDelete is the cross-process guard for cleanup. A file is safe to
+// remove only if it has NOT been modified within liveGracePeriod. A file that
+// is still being appended to by *another* process has a very recent mtime and
+// is therefore skipped, preventing deletion of an active log file.
+//
+// Note: this replaces the v0.3.24 flock(2)-based guard, which was incorrect on
+// macOS/FreeBSD where flock is associated with the *process* rather than the
+// file descriptor. Under that scheme a cleanup goroutine in the SAME process
+// could successfully take a non-blocking exclusive lock on a file that the
+// process's own writer was actively appending to, deleting the live log file.
+// The mtime-grace approach is process-agnostic and works correctly whether the
+// writer is this process or another one.
+const liveGracePeriod = 10 * time.Second
+
+func safeToDelete(path string) bool {
+	info, err := os.Stat(path)
+	if err != nil {
+		// Cannot stat: treat as already gone / not removable.
+		return false
+	}
+	if time.Since(info.ModTime()) < liveGracePeriod {
+		// Recently written: a live writer (this or another process) is active.
+		return false
+	}
+	return os.Remove(path) == nil
 }
 
 // sortByModTime sorts paths ascending by modification time (oldest first).
