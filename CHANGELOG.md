@@ -5,6 +5,40 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.3.26] - 2026-08-30
+
+### Performance (filtered-write fast path)
+
+- **Lock-free level pre-check in `WriteLogFmt` / `WriteEscapeLogFmt`.** A write whose
+  level is disabled by the active filter now returns *before* `fmt.Sprintf`
+  formatting, message construction and `CYLoggerControl.Write`. Previously the
+  filter was consulted only inside `control.route()`, so a suppressed level still
+  paid for: variadic formatting, `AcquireBaseMessage`, `time.Now()`, the caller
+  metadata copy, **and** a `RWMutex.RLock` acquisition — the last of which makes
+  every concurrent (suppressed) writer update the shared reader-count word,
+  causing cache-line ping-pong that grows with core count. That lock, not the
+  formatting, was the dominant cost of the filtered path.
+- The pre-check reads the existing lock-free `gLevelFilter` mirror (an
+  `atomic.Int32` written only by `CYLoggerControl.SetLogLevel`), so it can never
+  diverge from the in-route `passesFilter` check. This extends the v0.3.17
+  `api.go` entry-point filter down into the instance-level write path used by the
+  `LOG_*` macros and by direct `GetInstance().WriteLogFmt(...)` callers, which
+  previously bypassed the early filter entirely.
+- **Measured** (`go test -bench`, `BenchmarkFilteredWrite`, 56-core Apple
+  Silicon): **235.3 ns/op → 14.92 ns/op (≈15.8×)**, **53 B/op → 8 B/op**,
+  **2 allocs/op → 0 allocs/op**. The unfiltered hot path is unaffected
+  (`BenchmarkWriteLogFmt` 1959 → 2000 ns/op, within noise).
+- Behaviour is unchanged: which lines reach which appenders is still decided by
+  the same filter bits, and `WriteDirect` / `WriteLogFmtDirect` remain unaffected
+  (they bypass the filter by design).
+
+### Verification
+
+- `go build ./...` clean; `go vet ./ICYLogger/...` clean; `go test ./ICYLogger/...`
+  all PASS — including the `LOG_LEVEL_FILTER` file-creation suite and the
+  layout/collector tests, which pin exactly the filter semantics the new
+  pre-check relies on.
+
 ## [0.3.25] - 2026-08-15
 
 ### Bug Fix (cross-process log deletion — revert v0.3.24)

@@ -646,6 +646,15 @@ func (l *CYLoggerImpl) WriteLogFmt(nLogLevel int, eMsgType Core.ELogType, nSever
 	if l.control == nil {
 		return
 	}
+	// 【性能】无锁级别预检：被过滤的级别在此直接返回，跳过 fmt.Sprintf 格式化、
+	// 消息构造与 control.Write。后者需获取 RWMutex.RLock —— 高并发下每个读者
+	// 都要写共享的 reader count，会造成缓存行乒乓（该锁是过滤路径的主要成本）。
+	//
+	// gLevelFilter 由 CYLoggerControl.SetLogLevel 唯一写入，与 route() 内
+	// passesFilter 读取的 c.eLogLevel 始终保持一致，故此预检不改变任何语义。
+	if int(gLevelFilter.Load())&nLogLevel == 0 {
+		return
+	}
 	formatted := szMsg
 	if len(args) > 0 {
 		formatted = fmt.Sprintf(szMsg, args...)
@@ -671,6 +680,10 @@ func (l *CYLoggerImpl) WriteEscapeLogFmt(nLogLevel int, eMsgType Core.ELogType, 
 		return
 	}
 	if l.control == nil {
+		return
+	}
+	// 无锁级别预检，与 WriteLogFmt 同理：过滤路径不做转义/格式化/加锁。
+	if int(gLevelFilter.Load())&nLogLevel == 0 {
 		return
 	}
 	formatted := szMsg
