@@ -9,7 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Performance (filtered-write fast path)
 
-- **Lock-free level pre-check in `WriteLogFmt` / `WriteEscapeLogFmt`.** A write whose
+- **Lock-free level pre-check in every non-`Direct` formatting write method**
+  (`WriteLogFmt`, `WriteEscapeLogFmt`, `WriteLogFmtCh`, `WriteEscapeLogFmtCh` —
+  i.e. the plain and channel variants alike). The `*Direct*` family is left alone
+  because it bypasses the level filter by design. A write whose
   level is disabled by the active filter now returns *before* `fmt.Sprintf`
   formatting, message construction and `CYLoggerControl.Write`. Previously the
   filter was consulted only inside `control.route()`, so a suppressed level still
